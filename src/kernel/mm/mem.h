@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include <limine.h>
+
 #define PAGE_SHIFT      12
 #define PAGE_SIZE       (1 << PAGE_SHIFT)
 #define PAGE_MASK       (~(PAGE_SIZE-1))
@@ -148,7 +150,8 @@ typedef struct {
 } mm_struct;
 
 
-void init_mm(void);
+void init_mm(const volatile struct limine_hhdm_request *hhdm_request, 
+    const volatile struct limine_memmap_request *memmap_request);
 void mm_init(uintptr_t mem_start, uintptr_t mem_end);
 
 void *kmalloc(size_t size);
@@ -160,6 +163,7 @@ void *page_alloc(int order);
 void page_free(void *addr, int order);
 
 int map_pages(uintptr_t virt, uintptr_t phys, size_t count, uint64_t flags);
+void* mmio_map_region(uintptr_t phys_addr, size_t size);
 void unmap_pages(uintptr_t virt, size_t count);
 uintptr_t virt_to_phys(uintptr_t virt);
 uintptr_t phys_to_virt(uintptr_t phys);

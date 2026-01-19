@@ -45,8 +45,22 @@ void pci_add_device(uint8_t bus, uint8_t device, uint8_t func) {
         dev->bar[i] = pci_config_read32(bus, device, func, 0x10 + (i * 4));
     }
 
-    printf("[PCI] %x:%x.%d | ID: %x:%x | Class: %x\n", 
-            bus, device, func, dev->vendor_id, dev->device_id, dev->class_code);
+    uint8_t interface = (class_reg >> 8) & 0xFF;
+    if (dev->class_code == 0x0C && dev->subclass == 0x03 && interface == 0x30) {
+        printf("[PCI] Found USB 3.0 (xHCI) Controller at %x:%x.%d\n", bus, device, func);
+    }
+
+    // В pci.c в функции pci_add_device():
+    printf("[PCI] Device %02x:%02x.%d: ", bus, device, func);
+    printf("Vendor: 0x%04x, Device: 0x%04x\n", vendor, dev->device_id);
+    printf("[PCI] Class: 0x%02x, Subclass: 0x%02x\n", dev->class_code, dev->subclass);
+    
+    // Вывод всех BAR
+    for (int i = 0; i < 6; i++) {
+        if (dev->bar[i] != 0) {
+            printf("[PCI] BAR%d: 0x%08x\n", i, dev->bar[i]);
+        }
+    }
 }
 
 void pci_init() {

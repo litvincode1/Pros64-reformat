@@ -3,6 +3,7 @@ section .text
 
 extern irq_handler
 extern exception_handler
+global msi_handler
 
 %macro ISR_NOERRCODE 1
 global isr%1
@@ -88,7 +89,7 @@ common_stub:
     mov rbp, rsp
     and rsp, -16
 
-    cmp qword [rsp + 120], 32
+    cmp qword [rdi + 120], 32
     jae .is_irq
     call exception_handler
     jmp .restore
@@ -115,6 +116,47 @@ common_stub:
     pop r14
     pop r15
     add rsp, 16
+    iretq
+
+msi_handler:
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push rbp
+    push r8
+    push r9
+    push r10
+    push r11
+    push r12
+    push r13
+    push r14
+    push r15
+
+    extern msi_c_handler
+    call msi_c_handler
+
+    extern lapic_eoi
+    call lapic_eoi
+
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rbp
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+    
     iretq
 
 section .note.GNU-stack noalloc noexec nowrite progbits

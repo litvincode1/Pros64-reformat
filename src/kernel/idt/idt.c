@@ -3,9 +3,23 @@
 #include <string.h>
 #include <stdio.h>
 
+#include <acpi/lapic/lapic.h>
 #include "../../drivers/gop/gop.h"
+#include <usb/xhci.h>
 
 #define IDT_ENTRIES 256
+void msi_c_handler(void);
+
+static const char* exception_messages[32] = {
+    "Division By Zero", "Debug", "NMI", "Breakpoint", "Overflow",
+    "Bound Range", "Invalid Opcode", "Device Not Available",
+    "Double Fault", "Coprocessor Overrun", "Invalid TSS",
+    "Segment Not Present", "Stack Fault", "GPF", "Page Fault",
+    "Reserved", "x87 Exception", "Alignment Check", "Machine Check",
+    "SIMD Exception", "Virtualization", "Reserved", "Reserved",
+    "Reserved", "Reserved", "Reserved", "Reserved", "Reserved",
+    "Reserved", "Reserved", "Security Exception", "Reserved"
+};
 
 static struct idt_entry idt[IDT_ENTRIES];
 static struct idt_ptr idtr;
@@ -51,6 +65,13 @@ static void pic_remap() {
 
     outb(0x21, 0x0);
     outb(0xA1, 0x0);
+}
+
+void disable_pic(void) {
+    outb(0xA1, 0xFF);
+    outb(0x21, 0xFF);
+    
+    outb(0x80, 0x00);
 }
 
 void init_idt() {
@@ -111,6 +132,9 @@ void init_idt() {
     idt_set_gate(46, (uint64_t)irq14, 0x08, 0x8E);
     idt_set_gate(47, (uint64_t)irq15, 0x08, 0x8E);
 
+    idt_set_gate(0x30, (uint64_t)msi_handler, 0x08, 0x8E);
+    console_puts("MSI handler registered at vector 0x30\n");
+
     asm volatile("lidt %0" : : "m"(idtr));
 }
 
@@ -121,12 +145,43 @@ void register_irq_handler(uint8_t irq, void (*handler)(struct registers*)) {
 }
 
 void exception_handler(struct registers* regs) {
-    (void)regs;
+    asm volatile("cli");
 
-    console_puts("KERNEL PANIC: Processor Exception!");
+    console_puts("\n!!!!!!!!!!!!!!!! KERNEL PANIC !!!!!!!!!!!!!!!!\n");
+
+    if (regs->int_no < 32) {
+        printf("EXCEPTION: %s (Int %d)\n", exception_messages[regs->int_no], (int)regs->int_no);
+    } else {
+        printf("UNKNOWN EXCEPTION: %d\n", (int)regs->int_no);
+    }
+
+    printf("ERROR CODE: 0x%08x\n\n", (uint32_t)regs->err_code);
+
+    printf("RAX: 0x%016llx  RBX: 0x%016llx\n", regs->rax, regs->rbx);
+    printf("RCX: 0x%016llx  RDX: 0x%016llx\n", regs->rcx, regs->rdx);
+    printf("RSI: 0x%016llx  RDI: 0x%016llx\n", regs->rsi, regs->rdi);
+    printf("RBP: 0x%016llx  RSP: 0x%016llx\n", regs->rbp, regs->rsp);
+    printf("R8:  0x%016llx  R9:  0x%016llx\n", regs->r8,  regs->r9);
+    printf("R10: 0x%016llx  R11: 0x%016llx\n", regs->r10, regs->r11);
+    printf("R12: 0x%016llx  R13: 0x%016llx\n", regs->r13, regs->r14);
+    printf("R14: 0x%016llx  R15: 0x%016llx\n", regs->r14, regs->r15);
+    
+    printf("\nInstruction Pointer (RIP): 0x%016llx\n", regs->rip);
+    printf("Flags (RFLAGS):            0x%016llx\n", regs->rflags);
+    printf("Code Segment (CS):         0x%x\n", (uint16_t)regs->cs);
+
+    if (regs->int_no == 14) {
+        uint64_t cr2;
+        asm volatile("mov %%cr2, %0" : "=r"(cr2));
+        printf("Faulting Address (CR2):    0x%016llx\n", cr2);
+    }
+
+    console_puts("\nSYSTEM HALTED.");
+
     swap_buffers();
-    asm volatile("cli; hlt");
+    for (;;) asm volatile("hlt");
 }
+
 void irq_handler(struct registers* regs) {
     if (regs->int_no >= 40) {
         outb(0xA0, 0x20);
@@ -138,4 +193,11 @@ void irq_handler(struct registers* regs) {
     if (irq_handlers[irq_num] != 0) {
         irq_handlers[irq_num](regs);
     }
+}
+
+void msi_c_handler(void) {
+    xhci_handle_interrupt();
+
+    extern void lapic_eoi(void);
+    lapic_eoi();
 }

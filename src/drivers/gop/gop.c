@@ -1,5 +1,5 @@
 #include "gop.h"
-#include <string.h>
+#include <simd.h>
 
 lfb_t g_lfb; 
 
@@ -456,10 +456,10 @@ void draw_rect_filled(uint32_t x, uint32_t y, uint32_t width, uint32_t height, u
 
 void clear_screen(uint32_t color) {
     size_t buffer_size = (size_t)g_lfb.screen_pitch * g_lfb.screen_height;
-    _sse2_memset(g_lfb.back_buffer, color, buffer_size);
+    _memset(g_lfb.back_buffer, color, buffer_size);
 }
 
 void swap_buffers() {
     size_t buffer_size = (size_t)g_lfb.screen_pitch * g_lfb.screen_height;
-    _sse2_memcpy(g_lfb.lfb_address, g_lfb.back_buffer, buffer_size);
+    _memcpy(g_lfb.lfb_address, g_lfb.back_buffer, buffer_size);
 }

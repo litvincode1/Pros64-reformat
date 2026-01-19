@@ -1,25 +1,13 @@
 #include "mem.h"
 #include <string.h>
 #include <stdio.h>
-#include <limine.h>
 
 #include "../../drivers/gop/gop.h"
-
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_memmap_request memmap_request = {
-    .id = LIMINE_MEMMAP_REQUEST_ID,
-    .revision = 0
-};
-
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_hhdm_request hhdm_request = {
-    .id = LIMINE_HHDM_REQUEST_ID,
-    .revision = 0
-};
 
 static mm_struct mm = {0};
 static uintptr_t hhdm_offset = 0;
 uint64_t pml4_table_phys = 0;
+static uintptr_t mmio_base = 0xFFFF800000000000;
 
 static const char *names[] = {
     "kmalloc-16", "kmalloc-32", "kmalloc-64", "kmalloc-128",
@@ -261,7 +249,8 @@ void kmem_cache_destroy(kmem_cache_t *cache) {
 
 // ================= Memory Manager =================
 
-void init_mm() {
+void init_mm(const volatile struct limine_hhdm_request *hhdm_request, 
+    const volatile struct limine_memmap_request *memmap_request) {
     uint64_t cr3_value;
     __asm__ volatile (
         "mov %%cr3, %0" 
@@ -270,14 +259,14 @@ void init_mm() {
 
     pml4_table_phys = cr3_value & ~0xFFFULL;
 
-    if (hhdm_request.response == NULL) {
+    if (hhdm_request->response == NULL) {
         console_puts("HHDM request failed! Response is NULL\n");
         swap_buffers();
         for (;;);
     }
-    hhdm_offset = hhdm_request.response->offset;
+    hhdm_offset = hhdm_request->response->offset;
 
-    struct limine_memmap_response *map = memmap_request.response;
+    struct limine_memmap_response *map = memmap_request->response;
     uintptr_t main_start = 0;
     uintptr_t main_end = 0;
     uint64_t max_size = 0;
@@ -488,6 +477,24 @@ int map_pages(uintptr_t virt, uintptr_t phys, size_t count, uint64_t flags) {
     }
     
     return 0;
+}
+
+void* mmio_map_region(uintptr_t phys_addr, size_t size) {
+    if (!mm.initialized) return NULL;
+
+    uintptr_t aligned_phys = ALIGN_DOWN(phys_addr, PAGE_SIZE);
+    uintptr_t aligned_virt = ALIGN_DOWN(mmio_base, PAGE_SIZE);
+    size_t page_count = ALIGN_UP(size, PAGE_SIZE) / PAGE_SIZE;
+    uint64_t mmio_flags = PAGE_PRESENT | PAGE_WRITABLE | PAGE_PCD | PAGE_PWT;
+
+    if (map_pages(aligned_virt, aligned_phys, page_count, mmio_flags) != 0) {
+        return NULL;
+    }
+
+    uintptr_t exact_virt = aligned_virt + (phys_addr - aligned_phys);
+    mmio_base += page_count * PAGE_SIZE;
+    
+    return (void*)exact_virt;
 }
 
 void unmap_pages(uintptr_t virt, size_t count) {

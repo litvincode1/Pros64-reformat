@@ -45,6 +45,16 @@ typedef unsigned long        uintmax_t;
 #define INT64_MAX           (9223372036854775807L)
 #define UINT64_MAX          (18446744073709551615UL)
 
+#ifndef SIZE_MAX
+    #if __SIZEOF_SIZE_T__ == 8
+        #define SIZE_MAX 18446744073709551615ULL
+    #elif __SIZEOF_SIZE_T__ == 4
+        #define SIZE_MAX 4294967295UL
+    #else
+        #define SIZE_MAX 65535UL
+    #endif
+#endif
+
 #define INTPTR_MIN          INT64_MIN
 #define INTPTR_MAX          INT64_MAX
 #define UINTPTR_MAX         UINT64_MAX

@@ -26,7 +26,9 @@ struct registers {
 };
 
 void init_idt();
+void disable_pic(void);
 void register_irq_handler(uint8_t irq, void (*handler)(struct registers*));
 void exception_handler(struct registers* regs);
+extern void msi_handler(void);
 
 #endif
